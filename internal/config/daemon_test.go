@@ -12,8 +12,8 @@ func TestDaemonDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Daemon.SyncInterval() != DefaultSyncEvery || c.Daemon.NotifyMode() != NotifyCount {
-		t.Errorf("defaults: every %v, notify %q", c.Daemon.SyncInterval(), c.Daemon.NotifyMode())
+	if c.Daemon.SyncInterval() != DefaultSyncEvery || c.Daemon.NotifyMode() != NotifyCount || !c.Daemon.UseIdle() {
+		t.Errorf("defaults: every %v, notify %q, idle %v", c.Daemon.SyncInterval(), c.Daemon.NotifyMode(), c.Daemon.UseIdle())
 	}
 }
 
@@ -24,13 +24,14 @@ sync_every = "30m"
 notify = "sender"
 notify_command = "ntfy publish mail"
 after_sync = "/home/me/bin/nou-hooks"
+idle = false
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
 	d := c.Daemon
 	if d.SyncInterval() != 30*time.Minute || d.NotifyMode() != NotifySender ||
-		d.NotifyCommand != "ntfy publish mail" || d.AfterSync != "/home/me/bin/nou-hooks" {
+		d.NotifyCommand != "ntfy publish mail" || d.AfterSync != "/home/me/bin/nou-hooks" || d.UseIdle() {
 		t.Errorf("settings: %+v", d)
 	}
 }

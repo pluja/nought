@@ -219,8 +219,33 @@ func TestContextCancelClosesConnection(t *testing.T) {
 }
 
 // fakeServer runs a scripted IMAP server: it greets, accepts LOGIN and
-// SELECT, and hands every other command line to respond.
+// SELECT, and hands every other command line to respond (w is the
+// connection: closing it drops the client).
 func fakeServer(t *testing.T, respond func(w io.Writer, tag, line string)) (config.Server, *tls.Config) {
+	t.Helper()
+	return tlsServer(t, func(conn net.Conn) {
+		_, _ = io.WriteString(conn, "* OK [CAPABILITY IMAP4rev1 UIDPLUS IDLE] fake\r\n")
+		sc := bufio.NewScanner(conn)
+		for sc.Scan() {
+			tag, line, _ := strings.Cut(sc.Text(), " ")
+			switch {
+			case strings.HasPrefix(line, "LOGIN"):
+				_, _ = io.WriteString(conn, tag+" OK [CAPABILITY IMAP4rev1 UIDPLUS IDLE] logged in\r\n")
+			case strings.HasPrefix(line, "SELECT"), strings.HasPrefix(line, "EXAMINE"):
+				_, _ = io.WriteString(conn, "* 1 EXISTS\r\n* OK [UIDVALIDITY 1] x\r\n"+tag+" OK [READ-WRITE] done\r\n")
+			case strings.HasPrefix(line, "LOGOUT"):
+				_, _ = io.WriteString(conn, "* BYE\r\n"+tag+" OK bye\r\n")
+				return
+			default:
+				respond(conn, tag, line)
+			}
+		}
+	})
+}
+
+// tlsServer accepts TLS connections on 127.0.0.1 and hands each to serve,
+// closing it after.
+func tlsServer(t *testing.T, serve func(conn net.Conn)) (config.Server, *tls.Config) {
 	t.Helper()
 	cert, client := imaptest.Certificate(t)
 	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
@@ -236,22 +261,7 @@ func fakeServer(t *testing.T, respond func(w io.Writer, tag, line string)) (conf
 			}
 			go func() {
 				defer func() { _ = conn.Close() }()
-				_, _ = io.WriteString(conn, "* OK [CAPABILITY IMAP4rev1 UIDPLUS] fake\r\n")
-				sc := bufio.NewScanner(conn)
-				for sc.Scan() {
-					tag, line, _ := strings.Cut(sc.Text(), " ")
-					switch {
-					case strings.HasPrefix(line, "LOGIN"):
-						_, _ = io.WriteString(conn, tag+" OK [CAPABILITY IMAP4rev1 UIDPLUS] logged in\r\n")
-					case strings.HasPrefix(line, "SELECT"), strings.HasPrefix(line, "EXAMINE"):
-						_, _ = io.WriteString(conn, "* 1 EXISTS\r\n* OK [UIDVALIDITY 1] x\r\n"+tag+" OK [READ-WRITE] done\r\n")
-					case strings.HasPrefix(line, "LOGOUT"):
-						_, _ = io.WriteString(conn, "* BYE\r\n"+tag+" OK bye\r\n")
-						return
-					default:
-						respond(conn, tag, line)
-					}
-				}
+				serve(conn)
 			}()
 		}
 	}()

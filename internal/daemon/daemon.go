@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/pluja/nought/internal/config"
@@ -30,6 +31,7 @@ type Options struct {
 const (
 	busyRetry  = time.Minute // another sync (the TUI, a cron job) was running
 	maxBackoff = time.Hour
+	settle     = 2 * time.Second // after a change, for the rest of a burst
 	// inbox is where a notification looks: unread mail new in it since
 	// the last look is announced.
 	inbox = "is:inbox"
@@ -60,6 +62,15 @@ func Run(ctx context.Context, env *ops.Env, opts Options) error {
 		notify:    newNotifier(opts.GOOS, cfg.Daemon.NotifyCommand),
 		afterSync: newHook(opts.GOOS, cfg.Daemon.AfterSync, opts.Stderr),
 	}
+	if cfg.Daemon.UseIdle() {
+		for _, a := range cfg.Accounts {
+			d.accounts = append(d.accounts, a.Name)
+		}
+		d.watchInbox = func(ctx context.Context, account string, ready, changed func()) error {
+			_, err := ops.Call(ctx, env, opts.Perm, ops.AccountWatch, ops.WatchIn{Account: account, Ready: ready, Changed: changed})
+			return err
+		}
+	}
 	return d.run(ctx)
 }
 
@@ -74,11 +85,21 @@ type daemon struct {
 	inbox     func(ctx context.Context) ([]ops.MessageOut, error)
 	notify    notifier                                     // nil: no notifier on this system
 	afterSync func(ctx context.Context, fetched int) error // nil: none configured
+	accounts  []string                                     // watched for changes (IDLE); none: the schedule only
+	// watchInbox watches an account's server inbox, calling changed at
+	// each change, until ctx ends or the connection fails.
+	watchInbox func(ctx context.Context, account string, ready, changed func()) error
 
 	known        map[msgKey]bool // inbox mail already seen
 	notifyFailed bool            // a failed notifier is logged once
+
+	mu      sync.Mutex
+	pending map[string]bool // accounts whose inbox changed since their last sync
+	kick    chan struct{}   // (buffered, 1) pending has accounts
 }
 
+// run syncs everything at once and then on the schedule, and an account
+// whenever its watcher sees its inbox change.
 func (d *daemon) run(ctx context.Context) error {
 	if err := d.lookAtInbox(ctx); err != nil {
 		return err
@@ -86,28 +107,49 @@ func (d *daemon) run(ctx context.Context) error {
 	if d.notify == nil && d.mode != config.NotifyOff {
 		d.log.Warn("no desktop notifier on this system; set notify_command under [daemon]")
 	}
+	d.pending, d.kick = make(map[string]bool), make(chan struct{}, 1)
+	ctx, cancel := context.WithCancel(ctx)
+	var watchers sync.WaitGroup
+	defer watchers.Wait()
+	defer cancel() // first: a fatal error stops the watchers too
+	for _, account := range d.accounts {
+		watchers.Go(func() { d.watch(ctx, account) })
+	}
+
 	failures := 0
+	timer := time.NewTimer(0)
+	defer timer.Stop()
 	for {
-		r, err := d.round(ctx, nil)
+		var accounts []string // nil: all of them
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-timer.C:
+			d.takePending() // the full sync covers them
+		case <-d.kick:
+			// Changes come in bursts (the phone archiving one message
+			// after another): one sync takes them all.
+			if !sleep(ctx, settle) {
+				return nil
+			}
+			if accounts = d.takePending(); len(accounts) == 0 {
+				continue
+			}
+		}
+		r, err := d.round(ctx, accounts)
 		if err != nil {
 			return err
 		}
-		delay := d.every
 		switch {
-		case r.busy:
-			delay = busyRetry
+		case r.busy: // all of them, soon
+			timer.Reset(busyRetry)
+		case accounts != nil: // a change; the schedule stays as it was
 		case r.failed:
 			failures++
-			delay = backoff(d.every, failures)
+			timer.Reset(backoff(d.every, failures))
 		default:
 			failures = 0
-		}
-		timer := time.NewTimer(delay)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return nil
-		case <-timer.C:
+			timer.Reset(d.every)
 		}
 	}
 }

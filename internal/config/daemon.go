@@ -22,7 +22,13 @@ type Daemon struct {
 	// AfterSync runs through the shell, as password_command does, after a
 	// sync that archived new mail.
 	AfterSync string `toml:"after_sync,omitempty"`
+	// Idle waits for changes with IMAP IDLE between syncs (default true),
+	// at the cost of a connection the provider sees open.
+	Idle *bool `toml:"idle,omitempty"`
 }
+
+// UseIdle reports whether to wait for changes with IMAP IDLE.
+func (d Daemon) UseIdle() bool { return d.Idle == nil || *d.Idle }
 
 // Notification modes for Daemon.Notify.
 const (

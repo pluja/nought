@@ -169,12 +169,18 @@ if you ask, and never shows subjects, which would stay in the notification histo
 failure it waits twice as long each time, up to an hour; if the TUI is syncing, it tries again a
 minute later.
 
+Between syncs it keeps a connection open to each account's server and waits there (IMAP IDLE), so
+new mail, and what your phone archives or deletes, is synced within seconds. The cost: your
+provider sees exactly when your computer is online. `idle = false` turns it off and leaves the
+schedule; a server without IDLE gets the schedule anyway.
+
 ```toml
 [daemon]
 sync_every     = "10m"
 notify         = "count"   # or "sender" (who it is from), or "off"
 notify_command = ""        # run as <command> <title> <text>; default notify-send, or osascript on macOS
 after_sync     = "~/.local/bin/nou-hooks"  # a shell command, after a sync that archived mail
+idle           = true      # wait for new mail on the server between syncs
 ```
 
 `after_sync` gets the number of messages archived in `NOU_NEW`, and the daemon waits for it before

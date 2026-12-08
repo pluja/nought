@@ -21,7 +21,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"time"
 	"unicode"
 
@@ -62,11 +62,13 @@ var (
 
 // Conn is an authenticated IMAP connection.
 type Conn struct {
-	c        *imapclient.Client
-	raw      *deadlineConn
-	stop     func() bool
-	done     <-chan struct{} // the dial context's: once closed, no command is sent
-	selected string
+	c         *imapclient.Client
+	raw       *deadlineConn
+	ioTimeout time.Duration
+	stop      func() bool
+	done      <-chan struct{} // the dial context's: once closed, no command is sent
+	selected  string
+	changes   *changes
 }
 
 // Dial connects to srv with TLS and logs in. base may carry test roots; the
@@ -84,7 +86,8 @@ func Dial(ctx context.Context, srv config.Server, base *tls.Config, user, passwo
 	tlsConfig.ServerName = srv.Host
 	tlsConfig.MinVersion = tls.VersionTLS12
 	tlsConfig.InsecureSkipVerify = false
-	opts := &imapclient.Options{TLSConfig: tlsConfig}
+	changes := newChanges()
+	opts := &imapclient.Options{TLSConfig: tlsConfig, UnilateralDataHandler: changes.handler()}
 	addr := net.JoinHostPort(srv.Host, strconv.Itoa(srv.Port))
 
 	dialCtx, cancel := context.WithTimeout(ctx, dialTimeout)
@@ -116,7 +119,7 @@ func Dial(ctx context.Context, srv config.Server, base *tls.Config, user, passwo
 		_ = tcp.Close()
 		return nil, fmt.Errorf("unsupported TLS mode %q", srv.TLS)
 	}
-	conn := &Conn{c: c, raw: raw, done: ctx.Done()}
+	conn := &Conn{c: c, raw: raw, ioTimeout: ioTimeout, done: ctx.Done(), changes: changes}
 	// go-imap has no context support: closing the connection unblocks any
 	// pending command when ctx is cancelled.
 	conn.stop = context.AfterFunc(ctx, func() { _ = c.Close() })
@@ -506,31 +509,47 @@ func (c *Conn) Expunge(uids []uint32) error {
 // silent server fails the current command instead of hanging forever.
 type deadlineConn struct {
 	net.Conn
-	timeout atomic.Int64 // nanoseconds; 0 means defaultIOTimeout
+	mu      sync.Mutex
+	timeout time.Duration // 0 means defaultIOTimeout
 }
 
 func (d *deadlineConn) Read(p []byte) (int, error) {
-	if err := d.SetReadDeadline(time.Now().Add(d.current())); err != nil { //nolint:forbidigo // a network deadline is wall-clock time
+	d.mu.Lock()
+	err := d.SetReadDeadline(d.deadline())
+	d.mu.Unlock()
+	if err != nil {
 		return 0, err
 	}
 	return d.Conn.Read(p)
 }
 
 func (d *deadlineConn) Write(p []byte) (int, error) {
-	if err := d.SetWriteDeadline(time.Now().Add(d.current())); err != nil { //nolint:forbidigo // a network deadline is wall-clock time
+	d.mu.Lock()
+	err := d.SetWriteDeadline(d.deadline())
+	d.mu.Unlock()
+	if err != nil {
 		return 0, err
 	}
 	return d.Conn.Write(p)
 }
 
-// limit sets the timeout, e.g. shorter for a courtesy logout.
-func (d *deadlineConn) limit(t time.Duration) { d.timeout.Store(int64(t)) }
+// limit sets the timeout, e.g. shorter for a courtesy logout, longer for
+// IDLE. It applies at once, to a read already waiting too: go-imap always
+// has one.
+func (d *deadlineConn) limit(t time.Duration) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.timeout = t
+	_ = d.SetReadDeadline(d.deadline()) // a closed connection fails its next read anyway
+}
 
-func (d *deadlineConn) current() time.Duration {
-	if t := time.Duration(d.timeout.Load()); t > 0 {
-		return t
+// deadline is when an operation starting now times out; d.mu is held.
+func (d *deadlineConn) deadline() time.Time {
+	t := d.timeout
+	if t <= 0 {
+		t = defaultIOTimeout
 	}
-	return defaultIOTimeout
+	return time.Now().Add(t) //nolint:forbidigo // a network deadline is wall-clock time
 }
 
 // maxHeader bounds a header block fetched for verification.

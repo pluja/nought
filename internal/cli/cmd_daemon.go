@@ -39,7 +39,9 @@ func newDaemonRunCmd(a *app) *cobra.Command {
 			"  notify_command = \"\"       run as: <command> <title> <text>; default notify-send,\n" +
 			"                            or osascript on macOS\n" +
 			"  after_sync     = \"\"       shell command; NOU_NEW holds the number archived;\n" +
-			"                            its output goes to stderr\n\n" +
+			"                            its output goes to stderr\n" +
+			"  idle           = true     between syncs, wait on each server for new mail (IMAP\n" +
+			"                            IDLE) and sync an account as its inbox changes\n\n" +
 			"Each sync that changed something prints a line, and its problems; with --json,\n" +
 			"each sync that finished prints its result as one JSON line. A sync that could\n" +
 			"not run at all is logged on stderr.",

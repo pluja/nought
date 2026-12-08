@@ -3,6 +3,7 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -108,5 +109,39 @@ func TestRunNeedsPermissionToSync(t *testing.T) {
 	err := Run(t.Context(), env, Options{Perm: ops.Tag, GOOS: runtime.GOOS, Stderr: io.Discard})
 	if !errors.Is(err, ops.ErrPermission) {
 		t.Errorf("run under NOU_PERM=tag: %v, want a permission error", err)
+	}
+}
+
+// With IDLE, mail is archived as it arrives, not at the next scheduled
+// sync ten minutes later.
+func TestRunSyncsNewMailAtOnce(t *testing.T) {
+	env, srv := testEnv(t, func(d *config.Daemon) { d.Notify = config.NotifyOff })
+	idling := make(chan struct{}, 1)
+	srv.RewriteResponses(func(b []byte) []byte {
+		if bytes.HasPrefix(b, []byte("+ ")) || bytes.Contains(b, []byte("\r\n+ ")) { // IDLE accepted
+			select {
+			case idling <- struct{}{}:
+			default:
+			}
+		}
+		return b
+	})
+	reports := make(chan ops.SyncOut, 2)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, env, Options{Perm: ops.Delete, GOOS: runtime.GOOS, Stderr: io.Discard,
+			Report: func(out ops.SyncOut) error { reports <- out; return nil }})
+	}()
+	<-reports // the first sync
+	<-idling
+	srv.Append(t, "INBOX", testMail, testNow)
+	out := <-reports
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if fetched(out) != 1 || len(out.Accounts) != 1 || out.Accounts[0].Account != "personal" {
+		t.Errorf("the sync after the change: %+v", out)
 	}
 }
