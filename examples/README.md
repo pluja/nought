@@ -22,6 +22,10 @@ install -m 755 examples/*.sh ~/.local/bin/    # or run them from the checkout
 
 ## Run them after every sync
 
+With `nou daemon run` (see the main README), set `after_sync = "~/.local/bin/nou-hooks"` under
+`[daemon]` and put the steps below in that file, without `notify.sh`: the daemon syncs and
+notifies on its own. The rest of this section is for running them from a timer instead.
+
 One small script does the round: sync, then tag and file what arrived. Put it in
 `~/.local/bin/nou-sync`:
 

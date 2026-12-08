@@ -51,6 +51,7 @@ type Config struct {
 	MaxMessageMB *int   `toml:"max_message_mb,omitempty"`
 	Rules        []Rule `toml:"rule,omitempty"`
 	TUI          TUI    `toml:"tui,omitempty"`
+	Daemon       Daemon `toml:"daemon,omitempty"`
 }
 
 // Body versions for PreferBody.
@@ -333,6 +334,9 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("tui sync_every %q: use a duration like \"10m\" between %v and %v, or \"0\" to turn it off",
 				s, MinSyncEvery, MaxSyncEvery)
 		}
+	}
+	if err := c.Daemon.validate(); err != nil {
+		return err
 	}
 	for _, s := range c.TUI.Searches {
 		if strings.TrimSpace(s.Name) == "" || hasControl(s.Name) || strings.TrimSpace(s.Query) == "" {

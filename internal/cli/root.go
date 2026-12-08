@@ -44,6 +44,7 @@ func newRootCmd(a *app) *cobra.Command {
 	root.AddCommand(
 		newTUICmd(a),
 		newSyncCmd(a),
+		newDaemonCmd(a),
 		newSearchCmd(a),
 		newMsgCmd(a),
 		newComposeCmd(a),

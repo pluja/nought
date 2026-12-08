@@ -80,13 +80,15 @@ linters:
               desc: only internal/tui uses Bubble Tea and Lip Gloss
         layers:
           # Dependencies point down: subsystems never use ops or a frontend.
-          files: ["$all", "!**/internal/cli/**", "!**/internal/tui/**", "!**/internal/integration/**", "!**/cmd/**"]
+          files: ["$all", "!**/internal/cli/**", "!**/internal/tui/**", "!**/internal/daemon/**", "!**/internal/integration/**", "!**/cmd/**"]
           deny:
             - pkg: github.com/pluja/nought/internal/ops
               desc: subsystems do not depend on ops; ops wires them together
             - pkg: github.com/pluja/nought/internal/cli
               desc: nothing depends on a frontend
             - pkg: github.com/pluja/nought/internal/tui
+              desc: nothing depends on a frontend
+            - pkg: github.com/pluja/nought/internal/daemon
               desc: nothing depends on a frontend
     forbidigo:
       forbid:

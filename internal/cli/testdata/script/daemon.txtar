@@ -1,0 +1,25 @@
+# nou daemon run stops at once, instead of retrying forever, for what a
+# retry cannot fix: nothing to sync (exit 2), or no permission to (exit 4).
+code 2 nou daemon run
+stderr 'no accounts configured'
+
+stdin password.txt
+exec nou account add test --email me@example.org --imap-host 127.0.0.1 --imap-port $IMAP_PORT --password-stdin
+env NOU_PERM=tag
+code 4 nou daemon run
+stderr 'requires delete permission'
+env NOU_PERM=
+
+# A bad setting is refused before anything runs.
+env NOUGHT_HOME=$WORK/bad
+! exec nou daemon run
+stderr 'daemon notify "subject"'
+
+exec nou daemon --help
+stdout 'run +Sync now and on a schedule until stopped'
+
+-- password.txt --
+test-password
+-- bad/config/config.toml --
+[daemon]
+notify = "subject"

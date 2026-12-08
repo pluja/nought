@@ -159,7 +159,14 @@ func (l Link) Host() string {
 	if err != nil {
 		return ""
 	}
-	host := strings.ToLower(u.Hostname())
+	return ASCIIHost(u.Hostname())
+}
+
+// ASCIIHost lowercases a host name and spells it in ASCII (punycode), so
+// that look-alike letters from other scripts show. A name that is not a
+// valid host name is only lowercased.
+func ASCIIHost(host string) string {
+	host = strings.ToLower(host)
 	if ascii, err := idna.ToASCII(host); err == nil {
 		return ascii
 	}

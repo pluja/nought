@@ -161,6 +161,29 @@ changed. After a failure (say, you are offline) it waits twice as long each time
 Set the interval with `sync_every = "30m"` under `[tui]`, or turn it off with `"0"`; `S` syncs
 at any time.
 
+## Running in the background
+
+`nou daemon run` syncs when it starts and then every 10 minutes, until you stop it, and shows a
+desktop notification when new mail reaches your inbox: "3 new messages". It names the senders only
+if you ask, and never shows subjects, which would stay in the notification history. After a
+failure it waits twice as long each time, up to an hour; if the TUI is syncing, it tries again a
+minute later.
+
+```toml
+[daemon]
+sync_every     = "10m"
+notify         = "count"   # or "sender" (who it is from), or "off"
+notify_command = ""        # run as <command> <title> <text>; default notify-send, or osascript on macOS
+after_sync     = "~/.local/bin/nou-hooks"  # a shell command, after a sync that archived mail
+```
+
+`after_sync` gets the number of messages archived in `NOU_NEW`, and the daemon waits for it before
+the next sync, so your scripts can tag new mail first (see [`examples/`](examples)); give full
+paths, as a service starts with a short `PATH`. Its output goes to the daemon's stderr, and one
+that runs over 15 minutes is stopped. The daemon reads the config when it starts:
+restart it after a change. It stops on its own only when nothing can work without your help: no
+account to sync (exit 2), or `NOU_PERM` set below `delete` (exit 4).
+
 ## Writing mail
 
 You write in your own editor (`$VISUAL`, then `$EDITOR`, else `vi`). A graphical editor needs its
