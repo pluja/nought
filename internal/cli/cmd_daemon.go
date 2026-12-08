@@ -3,8 +3,12 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"os"
+	"os/exec"
 	"runtime"
 	"strconv"
 	"strings"
@@ -22,8 +26,111 @@ func newDaemonCmd(a *app) *cobra.Command {
 		Args:  noArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(newDaemonRunCmd(a))
+	cmd.AddCommand(newDaemonRunCmd(a), newDaemonInstallCmd(a), newDaemonUninstallCmd(a))
 	return cmd
+}
+
+func newDaemonInstallCmd(a *app) *cobra.Command {
+	var dryRun bool
+	cmd := &cobra.Command{
+		Use:   "install",
+		Short: "Start the daemon at login, and now",
+		Long: "Start nou daemon run at login, and now: a systemd user service on Linux, a\n" +
+			"LaunchAgent on macOS. The service runs this nou, with this shell's PATH and\n" +
+			"NOUGHT_HOME, so it finds the same data and commands. Run it again after moving\n" +
+			"nou or changing PATH; restart the service after changing the config.",
+		Args: noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := a.service(dryRun)
+			if err != nil {
+				return err
+			}
+			out, err := daemon.Install(cmd.Context(), s, runService(cmd.ErrOrStderr()))
+			if err != nil {
+				return err
+			}
+			return a.emit(cmd, out, func(w io.Writer) error { return printService(w, out, "write", "wrote") })
+		},
+	}
+	cmd.Flags().BoolVarP(&dryRun, "dry-run", "n", false, "show the service file and commands without changing anything")
+	return cmd
+}
+
+func newDaemonUninstallCmd(a *app) *cobra.Command {
+	var dryRun bool
+	cmd := &cobra.Command{
+		Use:   "uninstall",
+		Short: "Stop the daemon and no longer start it at login",
+		Args:  noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := a.service(dryRun)
+			if err != nil {
+				return err
+			}
+			out, err := daemon.Uninstall(cmd.Context(), s, runService(cmd.ErrOrStderr()))
+			if err != nil {
+				return err
+			}
+			return a.emit(cmd, out, func(w io.Writer) error { return printService(w, out, "remove", "removed") })
+		},
+	}
+	cmd.Flags().BoolVarP(&dryRun, "dry-run", "n", false, "show the file and commands without changing anything")
+	return cmd
+}
+
+// service describes this user and system to install the daemon for. The
+// daemon syncs with every permission, so NOU_PERM (a script acting on mail
+// content) cannot set it up or take it down. Development runs (NOU_DEV=1)
+// only look: the service manager is the user's real one.
+func (a *app) service(dryRun bool) (daemon.Service, error) {
+	if a.perm < ops.Delete {
+		return daemon.Service{}, fmt.Errorf("the daemon runs with every permission: unset NOU_PERM (%s): %w", a.perm, ops.ErrPermission)
+	}
+	if a.opts.Getenv("NOU_DEV") == "1" && !dryRun {
+		return daemon.Service{}, fmt.Errorf("NOU_DEV=1: this would change your real login services; use --dry-run: %w", ops.ErrUsage)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return daemon.Service{}, fmt.Errorf("find nou: %w", err)
+	}
+	return daemon.Service{GOOS: runtime.GOOS, Getenv: a.opts.Getenv, LookPath: exec.LookPath,
+		Exe: exe, UID: os.Getuid(), DryRun: dryRun}, nil
+}
+
+// runService runs systemctl or launchctl with their output on stderr, so
+// stdout holds only nou's own (JSON) output.
+func runService(stderr io.Writer) daemon.Runner {
+	return func(ctx context.Context, argv []string) error {
+		c := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // G204: systemctl or launchctl, with the arguments daemon.Install builds
+		c.Stdout, c.Stderr = stderr, stderr
+		return c.Run()
+	}
+}
+
+// printService tells what install or uninstall did to the service file
+// (verb, done: "write", "wrote"), or would do.
+func printService(w io.Writer, out daemon.ServiceOut, verb, done string) error {
+	var b strings.Builder
+	if out.DryRun {
+		b.WriteString("would " + verb + " " + out.Path)
+		if out.Content != "" {
+			b.WriteString(":\n\n" + out.Content)
+		}
+		b.WriteString("\nwould run:\n")
+		for _, argv := range out.Commands {
+			b.WriteString("  " + strings.Join(argv, " ") + "\n")
+		}
+	} else {
+		b.WriteString(done + " " + out.Path + "\n")
+		for _, argv := range out.Commands {
+			b.WriteString("ran " + strings.Join(argv, " ") + "\n")
+		}
+	}
+	if out.Log != "" && !out.DryRun {
+		b.WriteString("nou daemon starts at login, and is running now; its log: " + out.Log + "\n")
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
 }
 
 func newDaemonRunCmd(a *app) *cobra.Command {

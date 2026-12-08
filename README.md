@@ -169,6 +169,13 @@ if you ask, and never shows subjects, which would stay in the notification histo
 failure it waits twice as long each time, up to an hour; if the TUI is syncing, it tries again a
 minute later.
 
+`nou daemon install` starts it at login, and now: a systemd user service on Linux, a LaunchAgent on
+macOS. `--dry-run` shows the file and the commands first, and `nou daemon uninstall` undoes it. The
+service runs that same `nou` with your shell's `PATH` and `NOUGHT_HOME`, so install again after
+moving `nou`. Other variables your commands need (`PASSWORD_STORE_DIR`, say) are not carried: set
+them in the command. Its log: `journalctl --user -u nou` on Linux, `~/Library/Logs/nought-daemon.log`
+on macOS. Elsewhere, have your system's autostart run `nou daemon run`, giving commands full paths.
+
 Between syncs it keeps a connection open to each account's server and waits there (IMAP IDLE), so
 new mail, and what your phone archives or deletes, is synced within seconds. The cost: your
 provider sees exactly when your computer is online. `idle = false` turns it off and leaves the
@@ -184,11 +191,11 @@ idle           = true      # wait for new mail on the server between syncs
 ```
 
 `after_sync` gets the number of messages archived in `NOU_NEW`, and the daemon waits for it before
-the next sync, so your scripts can tag new mail first (see [`examples/`](examples)); give full
-paths, as a service starts with a short `PATH`. Its output goes to the daemon's stderr, and one
-that runs over 15 minutes is stopped. The daemon reads the config when it starts:
-restart it after a change. It stops on its own only when nothing can work without your help: no
-account to sync (exit 2), or `NOU_PERM` set below `delete` (exit 4).
+the next sync, so your scripts can tag new mail first (see [`examples/`](examples)). Its output
+goes to the daemon's stderr, and one that runs over 15 minutes is stopped. The daemon reads the
+config when it starts: restart it after a change. It stops on its own only when nothing can work
+without your help: no account to sync (exit 2), or `NOU_PERM` set below `delete` (exit 4). The
+service starts it again a minute later, so it picks up once you have added an account.
 
 ## Writing mail
 

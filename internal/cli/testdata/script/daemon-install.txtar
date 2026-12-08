@@ -1,0 +1,64 @@
+# The daemon syncs with every permission: a script under NOU_PERM cannot
+# set it up, nor take it down.
+env NOU_PERM=tag
+code 4 nou daemon install --dry-run
+stderr 'the daemon runs with every permission: unset NOU_PERM \(tag\)'
+code 4 nou daemon uninstall
+env NOU_PERM=
+
+# A development run (NOU_DEV=1) never changes the real login services.
+env NOU_DEV=1
+code 2 nou daemon install
+stderr 'NOU_DEV=1: this would change your real login services; use --dry-run'
+code 2 nou daemon uninstall
+stderr 'NOU_DEV=1'
+env NOU_DEV=
+
+[!linux] skip 'systemd only'
+
+# The rest runs a fake systemctl, first on PATH; check that before relying
+# on it, so the real one is never run.
+env HOME=$WORK/user
+env XDG_CONFIG_HOME=
+env PATH=$WORK/bin${:}$PATH
+chmod 0755 $WORK/bin/systemctl
+exec systemctl --version
+stdout '^fake systemctl --version$'
+
+code 5 nou daemon uninstall
+stderr 'not installed: there is no .*/user/.config/systemd/user/nou.service'
+
+# The service runs this nou, with the same data and PATH.
+exec nou daemon install --dry-run
+stdout '^would write .*/user/.config/systemd/user/nou.service:$'
+stdout '^ExecStart=".*nou" daemon run$'
+stdout '^Environment="NOUGHT_HOME=.*/home"$'
+stdout '^Environment="PATH=.*/bin:'
+stdout '^  systemctl --user enable nou.service$'
+! stderr .
+! exists $WORK/user/.config/systemd/user/nou.service
+
+exec nou daemon install
+stdout '^wrote .*/user/.config/systemd/user/nou.service$'
+stdout '^ran systemctl --user restart nou.service$'
+stdout 'its log: journalctl --user -u nou'
+stderr '^fake systemctl --user daemon-reload$'
+stderr '^fake systemctl --user enable nou.service$'
+stderr '^fake systemctl --user restart nou.service$'
+grep '^Restart=on-failure$' $WORK/user/.config/systemd/user/nou.service
+
+exec nou daemon uninstall --dry-run
+stdout '^would remove .*/user/.config/systemd/user/nou.service$'
+stdout '^  systemctl --user disable --now nou.service$'
+! stderr .
+exists $WORK/user/.config/systemd/user/nou.service
+
+exec nou daemon uninstall --json
+stdout '"commands":\[\["systemctl","--user","disable","--now","nou.service"\],\["systemctl","--user","daemon-reload"\]\]'
+stderr '^fake systemctl --user disable --now nou.service$'
+stderr '^fake systemctl --user daemon-reload$'
+! exists $WORK/user/.config/systemd/user/nou.service
+
+-- bin/systemctl --
+#!/bin/sh
+echo "fake systemctl $*"
