@@ -193,6 +193,10 @@ sender address, an unreadable attachment or a message over 25 MB stop the send. 
 warn: an empty subject, a mentioned but missing attachment, a reply to all with many recipients,
 or an address a letter or two away from someone you know.
 
+`a` lists the files in your home folder as you type a path: Tab completes it, the arrow keys pick
+a file, and Enter attaches it (or opens a folder). You can also drop a file from your file manager
+onto the terminal. `w`'s folder prompt works the same way.
+
 **Undo send:** after `y`, the message waits 10 seconds (`send_delay`); `z` brings it back.
 Quitting the TUI sends what is still waiting. If the server cannot take a message now (you are
 offline), it stays in the outbox and is tried again every few minutes and at each sync. If the

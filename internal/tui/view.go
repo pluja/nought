@@ -115,7 +115,7 @@ func (m Model) renderScreen() string {
 	if m.compact() {
 		return fit(main, m.width, m.height)
 	}
-	lines := []string{header, fit(main, m.width, m.bodyHeight())}
+	lines := []string{header, m.overPathList(fit(main, m.width, m.bodyHeight()))}
 	if line := m.renderPromptLine(); line != "" {
 		lines = append(lines, line)
 	}

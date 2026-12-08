@@ -320,6 +320,9 @@ func (m Model) startInput(kind inputKind, value string) (Model, tea.Cmd) {
 	if kind == inputTo { // room for the suggestions
 		m.input.SetWidth(max(m.width/2, 10))
 	}
+	if m.pathInput() {
+		m = m.listPath()
+	}
 	return m, m.input.Focus()
 }
 
@@ -358,11 +361,17 @@ func (m Model) inputKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		m.input.Blur()
 		return m, nil
 	}
+	if m.pathInput() {
+		if m, cmd, handled := m.pathKey(k.String()); handled {
+			return m, cmd
+		}
+	}
 	switch k.String() {
 	case "esc":
 		m.inputKind = inputNone
 		m.input.Blur()
 		m.suggestions = nil
+		m.pathEntries, m.pathPick = nil, 0
 		return m, nil
 	case "tab":
 		if m.inputKind == inputTo {
@@ -375,7 +384,11 @@ func (m Model) inputKey(k tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.submit(kind, value)
 	}
 	var cmd tea.Cmd
+	typed := m.input.Value()
 	m.input, cmd = m.input.Update(k)
+	if m.pathInput() && m.input.Value() != typed {
+		m = m.listPath()
+	}
 	if m.inputKind == inputTo {
 		m.suggestions = nil
 		if token := lastAddress(m.input.Value()); token != "" {

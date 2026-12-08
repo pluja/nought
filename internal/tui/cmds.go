@@ -85,7 +85,7 @@ func defaultSaveDir() string {
 		return "."
 	}
 	if info, err := os.Stat(filepath.Join(home, "Downloads")); err == nil && info.IsDir() {
-		return "~/Downloads"
+		return "~/Downloads/"
 	}
 	return "~/"
 }

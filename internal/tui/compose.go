@@ -177,7 +177,7 @@ func (m Model) reviewKey(key string) (Model, tea.Cmd) {
 		m.suggestions = nil
 		return m.startInput(inputTo, render.SanitizeLine(strings.Join(d.Draft.To, ", ")))
 	case "a":
-		return m.startInput(inputAttach, "")
+		return m.startInput(inputAttach, "~/")
 	case "d", "esc":
 		m.composing = nil
 		m.notice = "kept in Drafts (gd)"

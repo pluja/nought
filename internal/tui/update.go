@@ -200,6 +200,10 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 	case tea.KeyPressMsg:
 		return m.key(msg)
+	case tea.PasteMsg:
+		if m.pathInput() {
+			return m.pastePath(msg)
+		}
 	}
 	if m.inputKind != inputNone {
 		var cmd tea.Cmd

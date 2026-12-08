@@ -181,6 +181,8 @@ type Model struct {
 	inputKind    inputKind
 	input        textinput.Model
 	inputTargets []ops.MessageOut // the messages a tag or save prompt acts on
+	pathEntries  []pathEntry      // the attach and save prompts: entries matching the typed path
+	pathPick     int              // >0: the highlighted entry in pathEntries, counted from 1
 	tagQueue     []tagReq
 	tagBusy      bool
 	status       []ops.AccountStatusOut
