@@ -158,6 +158,88 @@ func TestDraftSet(t *testing.T) {
 	}
 }
 
+// A file given relative to the working directory is kept by where it is: a
+// draft may be sent from another directory, where that name is another
+// file or none.
+func TestDraftAttachRelativePaths(t *testing.T) {
+	env := draftEnv(t)
+	dir := t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt", "c.txt", "d.txt", "e.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := func(name string) string { return filepath.Join(dir, name) }
+	t.Chdir(dir)
+	id := idOf(t, env, `subject:"read one"`)
+	n, err := Call(t.Context(), env, Draft, DraftNew, DraftNewIn{To: []string{"bob@x.org"}, Subject: "s", Attach: []string{"a.txt", "~/menu.pdf"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := Call(t.Context(), env, Draft, DraftReply, DraftReplyIn{ID: id, Attach: []string{"b.txt"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := Call(t.Context(), env, Draft, DraftForward, DraftForwardIn{ID: id, To: []string{"bob@x.org"}, Attach: []string{"c.txt"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := Call(t.Context(), env, Draft, DraftSet, DraftSetIn{ID: n.ID, Attach: []string{"./d.txt"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{at("a.txt"), "~/menu.pdf", at("d.txt")}; !slices.Equal(s.Draft.Attach, want) { // ~/ stays as typed
+		t.Errorf("new, then set: attach = %q; want %q", s.Draft.Attach, want)
+	}
+	text, err := os.ReadFile(n.Path) // the user adds one in the editor
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(n.Path, []byte(strings.Replace(string(text), "d.txt\n", "d.txt, e.txt\n", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Call(t.Context(), env, Draft, DraftUpdate, DraftIDIn{ID: n.ID}); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Chdir(t.TempDir())
+	for _, want := range []struct {
+		id     string
+		attach []string
+	}{
+		{n.ID, []string{at("a.txt"), "~/menu.pdf", at("d.txt"), at("e.txt")}},
+		{r.ID, []string{at("b.txt")}},
+		{f.ID, []string{at("c.txt")}},
+	} {
+		got, err := Call(t.Context(), env, Read, DraftShow, DraftIDIn{ID: want.id})
+		if err != nil || !slices.Equal(got.Draft.Attach, want.attach) {
+			t.Errorf("attach = %q, %v; want %q", got.Draft.Attach, err, want.attach)
+		}
+		for _, p := range got.Problems {
+			if strings.Contains(p.Text, ".txt") {
+				t.Errorf("from another directory: %s", p.Text)
+			}
+		}
+	}
+}
+
+// The editor file separates files with commas: a path holding one would
+// come back as two other paths.
+func TestDraftAttachRefusesAComma(t *testing.T) {
+	env := draftEnv(t)
+	if _, err := Call(t.Context(), env, Draft, DraftNew, DraftNewIn{Attach: []string{"/tmp/a,b.txt"}}); !errors.Is(err, ErrUsage) {
+		t.Errorf("a comma in the name: %v", err)
+	}
+	dir := filepath.Join(t.TempDir(), "x,y")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	if _, err := Call(t.Context(), env, Draft, DraftNew, DraftNewIn{Attach: []string{"a.txt"}}); !errors.Is(err, ErrUsage) {
+		t.Errorf("a comma in the working directory: %v", err)
+	}
+}
+
 // Quitting the editor without saving drops a draft nothing was written in.
 func TestDraftUpdateDiscardsUntouchedDraft(t *testing.T) {
 	env := draftEnv(t)

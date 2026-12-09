@@ -37,7 +37,7 @@ type Draft struct {
 	Cc         []string `json:"cc,omitempty"`
 	Bcc        []string `json:"bcc,omitempty"`
 	Subject    string   `json:"subject"`
-	Attach     []string `json:"attach,omitempty"` // file paths as written (~ not expanded)
+	Attach     []string `json:"attach,omitempty"` // file paths: absolute, or "~/" as written (not expanded)
 	Body       string   `json:"body"`
 	InReplyTo  string   `json:"in_reply_to,omitempty"` // hidden from the editor file
 	References []string `json:"references,omitempty"`  // hidden from the editor file

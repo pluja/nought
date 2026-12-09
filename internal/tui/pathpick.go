@@ -184,30 +184,12 @@ func (m Model) submitPath() (Model, tea.Cmd) {
 	m.inputKind = inputNone
 	m.input.Blur()
 	m.pathEntries, m.pathPick = nil, 0
-	if kind == inputAttach && value != "" {
-		// The draft keeps the path, and may be sent from another directory.
-		abs, err := absPath(value)
-		if err != nil {
-			m.notice, m.noticeErr = "attach: "+err.Error(), true
-			return m, nil
-		}
-		value = abs
-	}
 	return m.submit(kind, value)
 }
 
 func isDir(path string) bool {
 	info, err := os.Stat(expandHome(path))
 	return err == nil && info.IsDir()
-}
-
-// absPath makes a path typed relative to the working directory absolute;
-// "~/" paths stay as typed.
-func absPath(p string) (string, error) {
-	if strings.HasPrefix(p, "~/") {
-		return p, nil
-	}
-	return filepath.Abs(p)
 }
 
 // pastePath takes a path pasted into a path prompt. A whole path, such as

@@ -5,6 +5,7 @@ package ops
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -105,6 +106,11 @@ var DraftNew = Op[DraftNewIn, DraftOut]{
 		if err := headerValues(slices.Concat(in.To, in.Cc, in.Bcc, in.Attach, []string{in.Subject})...); err != nil {
 			return DraftOut{}, err
 		}
+		attach, err := attachPaths(in.Attach)
+		if err != nil {
+			return DraftOut{}, err
+		}
+		in.Attach = attach
 		a, err := sendingAccount(env, in.Account)
 		if err != nil {
 			return DraftOut{}, err
@@ -126,6 +132,11 @@ var DraftReply = Op[DraftReplyIn, DraftOut]{
 		if err := headerValues(slices.Concat(in.Cc, in.Attach)...); err != nil {
 			return DraftOut{}, err
 		}
+		attach, err := attachPaths(in.Attach)
+		if err != nil {
+			return DraftOut{}, err
+		}
+		in.Attach = attach
 		if in.Resume && (in.Body != "" || len(in.Cc)+len(in.Attach) > 0) {
 			return DraftOut{}, usageError("resuming a draft takes no body, copies or files: edit the draft")
 		}
@@ -160,6 +171,11 @@ var DraftForward = Op[DraftForwardIn, DraftOut]{
 		if err := headerValues(slices.Concat(in.To, in.Cc, in.Attach)...); err != nil {
 			return DraftOut{}, err
 		}
+		attach, err := attachPaths(in.Attach)
+		if err != nil {
+			return DraftOut{}, err
+		}
+		in.Attach = attach
 		m, _, o, err := source(ctx, env, in.Account, in.ID)
 		if err != nil {
 			return DraftOut{}, err
@@ -198,7 +214,8 @@ func above(text, body string) string {
 
 // DraftUpdate reads a draft's editor file again, after editing. A new
 // draft whose file the editor left as it was is dropped (Discarded), the
-// way quitting the editor without saving abandons a message.
+// way quitting the editor without saving abandons a message. Files typed
+// relative to the working directory are written back absolute.
 var DraftUpdate = Op[DraftIDIn, DraftOut]{
 	Name: "draft.update", Summary: "Read a draft again after editing it", Perm: Draft,
 	Run: func(ctx context.Context, env *Env, in DraftIDIn) (DraftOut, error) {
@@ -216,6 +233,16 @@ var DraftUpdate = Op[DraftIDIn, DraftOut]{
 			}
 		}
 		info.Untouched = ""
+		attach, err := attachPaths(d.Attach)
+		if err != nil {
+			return DraftOut{}, err
+		}
+		if !slices.Equal(attach, d.Attach) {
+			d.Attach = attach
+			if err := writeDraftFile(info.Path, d); err != nil {
+				return DraftOut{}, err
+			}
+		}
 		info.Subject, info.To, info.Updated = d.Subject, d.To, env.Now().UTC()
 		if err := saveDraftInfo(env, info); err != nil {
 			return DraftOut{}, err
@@ -239,6 +266,11 @@ var DraftSet = Op[DraftSetIn, DraftOut]{
 		if err := headerValues(append([]string{in.To}, in.Attach...)...); err != nil {
 			return DraftOut{}, err
 		}
+		attach, err := attachPaths(in.Attach)
+		if err != nil {
+			return DraftOut{}, err
+		}
+		in.Attach = attach
 		info, d, err := loadDraft(env, in.ID)
 		if err != nil {
 			return DraftOut{}, err
@@ -366,4 +398,25 @@ func expandPath(p string) string {
 		}
 	}
 	return p
+}
+
+// attachPaths makes paths relative to the working directory absolute: a
+// draft may be sent from another directory. "~/" paths stay as typed. The
+// editor file separates files with commas, so a path cannot hold one.
+func attachPaths(paths []string) ([]string, error) {
+	var out []string
+	for _, p := range paths {
+		if !filepath.IsAbs(p) && !strings.HasPrefix(p, "~/") {
+			abs, err := filepath.Abs(p)
+			if err != nil {
+				return nil, fmt.Errorf("attach %s: %w", p, err)
+			}
+			p = abs
+		}
+		if strings.Contains(p, ",") {
+			return nil, usageError("cannot attach %s: the path has a comma, which separates files in the Attach line", p)
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }

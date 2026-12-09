@@ -45,11 +45,17 @@ stdout 'Hello'
 exec nou msg forward $HELLO --to dave@example.org --send
 stdout '^sent: Fwd: Hello$'
 smtpcount 4
+# A file named from here is kept by where it is: the draft may be sent from
+# another directory.
 exec nou msg reply $HELLO --cc carol@example.org --attach body.txt --body-file reply.txt
 capture CCDRAFT '^draft ([0-9a-f]{32})'
+mkdir elsewhere
+cd elsewhere
 exec nou draft show $CCDRAFT
 stdout '^Cc: carol@example.org$'
-stdout '^Attach: body.txt$'
+stdout '^Attach: .+[/\\]body.txt$'
+! stdout 'cannot attach'
+cd $WORK
 exec nou draft discard $CCDRAFT
 
 # A blocking check refuses to send; the draft is kept.
