@@ -157,6 +157,7 @@ func (m Model) helpLines() []string {
 		"   "+m.st.unreadDot.Render(m.glyph("◆", "*"))+"  unread (read mail is dimmed)   "+
 			m.st.flag.Render("★")+" flagged   "+m.st.tag.Render("#tag")+" your tags   "+
 			m.st.warn.Render(m.glyph("⌛", "")+"12d")+" deleted for good in 12 days",
+		"   "+m.st.dim.Render(m.glyph("📎", "@"))+"  has attachments (open it, then w saves them)",
 		"", " "+m.st.dim.Render("HTML mail is shown as text: nothing is ever loaded from the internet."),
 	)
 	return lines

@@ -35,6 +35,9 @@ type MessageOut struct {
 	MessageID string     `json:"message_id,omitempty"`
 	Thread    string     `json:"thread,omitempty"`
 	Size      int64      `json:"size"`
+	// Attachments counts the files in the message. Mail archived before
+	// they were counted shows 0 until the next sync counts it.
+	Attachments int `json:"attachments"`
 	// Server lists where the message still is on a mail server. Empty
 	// means the message exists only in the local archive.
 	Server []ServerLocation `json:"server"`
@@ -58,7 +61,8 @@ func messageOut(m index.Message) MessageOut {
 	}
 	out := MessageOut{
 		ID: m.Hash[:IDLen], Account: m.Account, From: render.SanitizeLine(m.From), To: to, Subject: render.SanitizeLine(m.Subject),
-		Tags: m.Tags, MessageID: m.MessageID, Thread: m.ThreadKey, Size: m.Size, Server: []ServerLocation{},
+		Tags: m.Tags, MessageID: m.MessageID, Thread: m.ThreadKey, Size: m.Size, Attachments: m.Attachments,
+		Server: []ServerLocation{},
 	}
 	if !m.Date.IsZero() {
 		d := m.Date
@@ -172,6 +176,7 @@ var MsgShow = Op[ShowIn, ShowOut]{
 			env.Log.Debug("body parse problem", "id", m.Hash[:IDLen])
 		}
 		out := ShowOut{Message: messageOut(m), Attachments: content.Attachments}
+		out.Message.Attachments = len(content.Attachments) // known even before sync counts old mail
 		for i, a := range out.Attachments {
 			out.Attachments[i].Filename, out.Attachments[i].ContentType = render.SanitizeLine(a.Filename), render.SanitizeLine(a.ContentType)
 		}

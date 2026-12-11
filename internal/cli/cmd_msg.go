@@ -21,8 +21,8 @@ const queryHelp = `
 Query syntax: terms are ANDed; "a OR b" ORs two terms; a leading "-" negates
 (put "--" before a query that starts with "-"). Fields: tag:, from:, to:,
 subject:, account:, id: (Message-ID), hash: (message id shown by nou),
-is:unread|flagged|inbox|replied, date:YYYY-MM-DD[..YYYY-MM-DD]. Bare words
-and "quoted phrases" search the full text.`
+is:unread|flagged|inbox|replied, has:attachment, date:YYYY-MM-DD[..YYYY-MM-DD].
+Bare words and "quoted phrases" search the full text.`
 
 func newSearchCmd(a *app) *cobra.Command {
 	var in ops.SearchIn

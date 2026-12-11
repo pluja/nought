@@ -31,6 +31,7 @@ func TestParse(t *testing.T) {
 			{{Field: From, Value: "x"}},
 		}}},
 		{"-is:Unread", Query{[][]Term{{{Field: Is, Value: "unread", Not: true}}}}},
+		{"has:Attachment", Query{[][]Term{{{Field: Has, Value: "attachment"}}}}},
 		{`subject:"quarterly report"`, Query{[][]Term{{{Field: Subject, Value: "quarterly report"}}}}},
 		{`"tag:not a field"`, Query{[][]Term{{{Field: Text, Value: "tag:not a field"}}}}},
 		{`-"re: hello"`, Query{[][]Term{{{Field: Text, Value: "re: hello", Not: true}}}}},
@@ -74,6 +75,7 @@ func TestParseErrors(t *testing.T) {
 		"bogus:x":                     "unknown field",
 		"tag:":                        "needs a value",
 		"is:sleepy":                   "expected one of",
+		"has:attachments":             "has:attachments: expected has:attachment",
 		"date:yesterday":              "YYYY-MM-DD",
 		"date:2026-01-01..soon":       "YYYY-MM-DD",
 		"date:..":                     "at least one end",
@@ -95,7 +97,7 @@ func TestParseErrors(t *testing.T) {
 func TestStringRoundTrip(t *testing.T) {
 	for _, in := range []string{
 		`tag:a OR tag:b -from:"Bob Smith" "re: hi" -"-dash" "OR" date:2026-01-01..`,
-		`subject:"back\\slash" id:x@y is:inbox`,
+		`subject:"back\\slash" id:x@y is:inbox -has:attachment`,
 		`"-literal" -"-negated literal" -word`,
 		`* "*" tag:a OR *`,
 	} {
@@ -114,7 +116,7 @@ func TestStringRoundTrip(t *testing.T) {
 }
 
 func FuzzParse(f *testing.F) {
-	for _, s := range []string{"tag:a OR b", `"x y" -is:unread`, "date:2026-01-01..", `a\"b`} {
+	for _, s := range []string{"tag:a OR b", `"x y" -is:unread`, "date:2026-01-01..", `a\"b`, "-has:attachment"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {

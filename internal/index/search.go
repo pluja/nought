@@ -70,6 +70,10 @@ func compileTerm(t query.Term) (string, []any, error) {
 		return hasTag, []any{strings.ToLower(t.Value)}, nil
 	case query.Is:
 		return hasTag, []any{query.IsValues[t.Value]}, nil
+	case query.Has:
+		// NULL, not counted yet, matches neither has:attachment nor its
+		// negation: a delete by query must not take it for mail without.
+		return "m.attachments > 0", nil, nil
 	case query.From:
 		return "instr(fold(m.from_addr), ?) > 0", []any{strings.ToLower(t.Value)}, nil
 	case query.To:

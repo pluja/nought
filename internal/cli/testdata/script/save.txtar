@@ -1,7 +1,10 @@
 # Attachments are numbered in msg show and saved with msg save.
 exec nou import mail --account test
-exec nou search subject:files
+exec nou search has:attachment
 capture ID '^(\S+)'
+stdout 'two files'
+exec nou search has:attachment --json
+stdout '"attachments":2'
 exec nou msg show $ID
 stdout '^Attach:  1 ../../.bashrc \(text/plain, 4 bytes\)$'
 stdout '^Attach:  2 report.pdf \(application/pdf, 4 bytes\)$'

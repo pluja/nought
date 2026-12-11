@@ -172,10 +172,8 @@ func runSync(ctx context.Context, env *Env, in SyncIn) (SyncOut, error) {
 			return out, err
 		}
 	}
-	// Deleted and expired mail whose server copies are gone now leaves the
-	// archive for good.
 	if !in.DryRun {
-		if _, err := purge(ctx, env); err != nil {
+		if err := tidyArchive(ctx, env); err != nil {
 			return out, err
 		}
 	}
@@ -189,6 +187,15 @@ func runSync(ctx context.Context, env *Env, in SyncIn) (SyncOut, error) {
 		return out, fmt.Errorf("%d messages were not sent (see nou outbox list): %w", out.Outbox.Failed, ErrPartial)
 	}
 	return out, nil
+}
+
+// tidyArchive is the archive's own work after a sync: deleted and expired
+// mail whose server copies are gone leaves it for good, and mail archived
+// before attachments were counted is counted, even if some mail could not
+// be purged.
+func tidyArchive(ctx context.Context, env *Env) error {
+	_, err := purge(ctx, env)
+	return errors.Join(err, countAttachments(ctx, env))
 }
 
 func firstOr(s []uint32, def uint32) uint32 {

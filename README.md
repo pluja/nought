@@ -278,6 +278,11 @@ on from your alias.
 
 ## Attachments
 
+`has:attachment` finds mail with attachments, and the TUI marks it with 📎 in the list. They are
+counted as the reader lists them, so images inside HTML mail and signature files count too. Mail
+archived by v0.3.0 and earlier is counted once, at the next sync (or by `nou reindex` if you have no
+accounts); until then it matches neither `has:attachment` nor `-has:attachment`.
+
 `nou msg show <id>` lists a message's attachments, numbered, and `nou msg save <id> [number...]
 --dir DIR` saves them (all, or those numbered). In the TUI, `w` saves the open message's files,
 to Downloads unless you say otherwise. Names from mail are made safe, and an existing file is
@@ -325,6 +330,7 @@ ignore case in every language.
 |---|---|
 | `tag:todo` | tagged `todo` |
 | `is:unread`, `is:flagged`, `is:inbox`, `is:replied` | state |
+| `has:attachment` | mail with attachments |
 | `from:bob`, `to:alice`, `subject:invoice` | header text |
 | `account:work` | one account |
 | `date:2026-01-01..2026-03-31`, `date:2026-05-01..` | the Date header, in UTC |

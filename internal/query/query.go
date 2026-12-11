@@ -37,15 +37,19 @@ const (
 	Account = "account"
 	ID      = "id" // Message-ID
 	Is      = "is"
+	Has     = "has"
 	Date    = "date"
 	Hash    = "hash" // prefix of the content hash, i.e. a message ID shown by nou
 	All     = "*"    // every message
 )
 
-var fields = map[string]bool{Tag: true, From: true, To: true, Subject: true, Account: true, ID: true, Is: true, Date: true, Hash: true}
+var fields = map[string]bool{Tag: true, From: true, To: true, Subject: true, Account: true, ID: true, Is: true, Has: true, Date: true, Hash: true}
 
 // MinHashPrefix is the shortest accepted hash: prefix.
 const MinHashPrefix = 6
+
+// HasAttachment is has:attachment's value.
+const HasAttachment = "attachment"
 
 // IsValues maps is:<value> to the tag it stands for.
 var IsValues = map[string]string{"unread": "unread", "flagged": "flagged", "inbox": "inbox", "replied": "replied"}
@@ -209,6 +213,10 @@ func parseTerm(tok token) (Term, error) {
 			return Term{}, fmt.Errorf("is:%s: expected one of unread, flagged, inbox, replied", value)
 		}
 		t.Value = strings.ToLower(value)
+	case Has:
+		if t.Value = strings.ToLower(value); t.Value != HasAttachment {
+			return Term{}, fmt.Errorf("has:%s: expected has:attachment", value)
+		}
 	case ID:
 		t.Value = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(value), "<"), ">")
 		if t.Value == "" {

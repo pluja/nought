@@ -54,7 +54,7 @@ func sample(t *testing.T, ix *Index) {
 		Date: time.Date(2026, 3, 5, 0, 0, 0, 0, time.UTC), Tags: []string{"inbox"}}, "pizza on friday")
 	add(t, ix, Message{Account: "work", Hash: hash(3), MessageID: "three@x", Subject: "Café meeting",
 		From: "boss@corp.example", Size: 30,
-		Date: time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC), Tags: []string{"folder:sent"}}, "agenda attached")
+		Date: time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC), Tags: []string{"folder:sent"}, Attachments: 2}, "agenda attached")
 	add(t, ix, Message{Account: "work", Hash: hash(4), Subject: "no date, no id", Size: 1}, "")
 }
 
@@ -211,6 +211,8 @@ func TestSearch(t *testing.T) {
 		{"tag:nothing OR *", []string{"Café meeting", "Lunch?", "Quarterly report", "no date, no id"}},
 		{"is:unread", []string{"Quarterly report"}},
 		{"-is:unread tag:inbox", []string{"Lunch?"}},
+		{"has:attachment", []string{"Café meeting"}},
+		{"-has:attachment account:work", []string{"no date, no id"}},
 		{"tag:inbox OR account:work", []string{"Café meeting", "Lunch?", "Quarterly report", "no date, no id"}},
 		{"from:ALICE", []string{"Quarterly report"}},
 		{"to:carol", []string{"Lunch?"}},

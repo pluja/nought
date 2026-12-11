@@ -575,6 +575,34 @@ func TestListShowsStateAndTags(t *testing.T) {
 	}
 }
 
+// Mail with attachments has a paperclip before its subject; subjects stay
+// in line either way.
+func TestListShowsAttachments(t *testing.T) {
+	m := newTestModel(t, 120, 30)
+	plain := m.msgs[0]
+	files := plain
+	files.Attachments = 2
+	column := func(row string) int {
+		i := strings.Index(row, plain.Subject)
+		if i < 0 {
+			return -1
+		}
+		return ansi.StringWidth(row[:i])
+	}
+	for _, ascii := range []bool{false, true} {
+		m.prefs.ASCII = ascii
+		clip := m.glyph("📎", "@")
+		without := ansi.Strip(m.renderListLine(plain, false, 120))
+		with := ansi.Strip(m.renderListLine(files, false, 120))
+		if strings.Contains(without, clip) || !strings.Contains(with, clip+" "+plain.Subject) || column(with) != column(without) {
+			t.Errorf("ASCII %v rows:\n%q\n%q", ascii, without, with)
+		}
+		if help := ansi.Strip(strings.Join(m.helpLines(), "\n")); !strings.Contains(help, clip+"  has attachments") {
+			t.Errorf("ASCII %v: the help does not explain %s", ascii, clip)
+		}
+	}
+}
+
 func TestReadRowsAreDimmed(t *testing.T) {
 	m := newTestModel(t, 120, 30)
 	unread := m.renderListLine(m.msgs[1], false, 120)

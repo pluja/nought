@@ -102,6 +102,8 @@ func indexMessage(ctx context.Context, env *Env, ix *index.Index, account string
 		Size:      int64(len(raw)),
 		ThreadKey: mailmsg.ThreadKey(h, hash),
 		Tags:      mergeTags(tags, flagTags(flags)),
+		// What the reader lists, and msg.save saves.
+		Attachments: len(content.Attachments),
 	}
 	id, created, err := ix.AddMessage(ctx, m, body, env.Now())
 	if err != nil {

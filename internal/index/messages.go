@@ -39,6 +39,9 @@ type Message struct {
 	Size      int64
 	ThreadKey string
 	Tags      []string // sorted
+	// Attachments is how many files the message carries; 0 also until a
+	// message archived before they were counted is counted.
+	Attachments int
 }
 
 // AddMessage indexes m with its initial tags and full-text body. If the
@@ -59,11 +62,11 @@ func (ix *Index) AddMessage(ctx context.Context, m Message, body string, now tim
 			return err
 		}
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO messages (account_id, hash, message_id, date, from_addr, to_addrs, subject, size, thread_key, indexed_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO messages (account_id, hash, message_id, date, from_addr, to_addrs, subject, size, thread_key, attachments, indexed_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (account_id, hash) DO NOTHING`,
 			accountID, m.Hash, m.MessageID, unix(m.Date), m.From, strings.Join(m.To, "\n"),
-			m.Subject, m.Size, m.ThreadKey, now.Unix())
+			m.Subject, m.Size, m.ThreadKey, m.Attachments, now.Unix())
 		if err != nil {
 			return fmt.Errorf("insert message: %w", err)
 		}
@@ -181,6 +184,7 @@ func (ix *Index) selectMessages(ctx context.Context, where string, args []any, o
 	//nolint:gosec // G202: where/order are fixed fragments from this package, values are bound.
 	query := `
 		SELECT m.id, a.name, m.hash, m.message_id, m.date, m.from_addr, m.to_addrs, m.subject, m.size, m.thread_key,
+		       COALESCE(m.attachments, 0),
 		       COALESCE((SELECT group_concat(tag, char(31)) FROM (SELECT tag FROM tags WHERE message_id = m.id ORDER BY tag)), '')
 		FROM messages m JOIN accounts a ON a.id = m.account_id
 		WHERE ` + where + ` ORDER BY ` + order + ` LIMIT ?`
@@ -196,7 +200,7 @@ func (ix *Index) selectMessages(ctx context.Context, where string, args []any, o
 		var date int64
 		var to, tags string
 		if err := rows.Scan(&m.ID, &m.Account, &m.Hash, &m.MessageID, &date, &m.From, &to,
-			&m.Subject, &m.Size, &m.ThreadKey, &tags); err != nil {
+			&m.Subject, &m.Size, &m.ThreadKey, &m.Attachments, &tags); err != nil {
 			return nil, fmt.Errorf("read message: %w", err)
 		}
 		if date != 0 {

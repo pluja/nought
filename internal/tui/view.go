@@ -299,9 +299,15 @@ func (m Model) renderListLine(msg ops.MessageOut, selected bool, w int) string {
 	from := ansi.Truncate(render.SanitizeLine(senderName(msg.From)), 22, "…")
 	glyph, where := m.location(msg)
 	sp := st(m.st.plain).Render(" ")
+	// The paperclip has a column of its own, so subjects stay in line.
+	clip := m.glyph("📎", "@")
+	files := strings.Repeat(" ", ansi.StringWidth(clip))
+	if msg.Attachments > 0 {
+		files = clip
+	}
 	line := gutter + st(where).Render(glyph) + sp + st(stateStyle).Render(state) + sp +
 		st(m.st.dim).Render(pad(date, 6)) + sp + st(text).Render(pad(from, 22)) + sp +
-		st(text).Render(render.SanitizeLine(msg.Subject))
+		st(m.st.dim).Render(files) + sp + st(text).Render(render.SanitizeLine(msg.Subject))
 	if tags := userTags(msg.Tags); len(tags) > 0 {
 		line += sp + st(m.st.tag).Render(render.SanitizeLine("#"+strings.Join(tags, " #")))
 	}
