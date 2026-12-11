@@ -92,6 +92,11 @@ func TestSyncCountsMailArchivedBefore(t *testing.T) {
 	if _, _, err := archive(t.Context(), env, "gone", []byte(mail("gone@x", "gone")), "S", nil); err != nil {
 		t.Fatal(err)
 	}
+	// What a new process finds: nothing open yet. Windows also removes no
+	// folder a store still holds.
+	if err := env.Close(); err != nil {
+		t.Fatal(err)
+	}
 	gone := []string{env.Paths.AccountArchive("gone"), env.Paths.TransientArchive("gone")}
 	for _, dir := range gone {
 		if err := os.RemoveAll(dir); err != nil {
@@ -99,9 +104,6 @@ func TestSyncCountsMailArchivedBefore(t *testing.T) {
 		}
 	}
 	forgetCounts(t, env)
-	if err := env.Close(); err != nil { // what a new process finds: nothing open yet
-		t.Fatal(err)
-	}
 	if shown, err := Call(t.Context(), env, Read, MsgShow, ShowIn{ID: id}); err != nil || shown.Message.Attachments != 2 {
 		t.Errorf("msg show before counting: %d, %v; want 2, from the file", shown.Message.Attachments, err)
 	}
